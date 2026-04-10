@@ -1,13 +1,12 @@
 // Minimal Kapso client — calls the Kapso proxy over Meta Cloud API.
 // We avoid the @kapso/whatsapp-cloud-api SDK because it may pull Node-only APIs.
 //
-// Kapso proxy base: https://api.kapso.ai/meta/whatsapp
-// The proxy speaks Meta Cloud API, so the endpoint shape is:
-//   POST /{phone_number_id}/messages
-//   Authorization: Bearer <KAPSO_API_KEY>
+// Endpoint (per https://docs.kapso.ai/api/meta/whatsapp/messages/send-a-message):
+//   POST https://api.kapso.ai/meta/whatsapp/v24.0/{phone_number_id}/messages
+//   X-API-Key: <KAPSO_API_KEY>
 // Body follows Meta Cloud API spec for text messages.
 
-const KAPSO_BASE = "https://api.kapso.ai/meta/whatsapp";
+const KAPSO_BASE = "https://api.kapso.ai/meta/whatsapp/v24.0";
 
 export async function sendText(args: {
   apiKey: string;
@@ -19,7 +18,7 @@ export async function sendText(args: {
   const res = await fetch(url, {
     method: "POST",
     headers: {
-      "Authorization": `Bearer ${args.apiKey}`,
+      "X-API-Key": args.apiKey,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
