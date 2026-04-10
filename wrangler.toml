@@ -1,0 +1,9 @@
+name = "kapso-agente-yt"
+main = "src/index.ts"
+compatibility_date = "2025-10-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Secrets (set via `wrangler secret put`, never committed):
+#   OPENROUTER_API_KEY
+#   KAPSO_API_KEY
+#   KAPSO_PHONE_NUMBER_ID
