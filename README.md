@@ -1,18 +1,219 @@
-# kapso-agente-yt
+# 📚 WhatsApp AI Agent — Librero de Tecnología
 
-Agente de WhatsApp que recomienda libros de tecnología, usando Cloudflare Workers + Vercel AI SDK + OpenRouter + Kapso.
+> Un agente conversacional que recomienda libros por WhatsApp, construido como un Cloudflare Worker con Vercel AI SDK + OpenRouter (Gemini 3.1 Flash Lite) + Kapso como gateway de WhatsApp. Pensado como **plantilla mínima y personalizable** — sacás 10 libros inventados y poné tu propio catálogo, tu propio system prompt, tu propio modelo.
 
-## Setup
+![TypeScript](https://img.shields.io/badge/TypeScript-5.5-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![Cloudflare Workers](https://img.shields.io/badge/Cloudflare_Workers-F38020?style=flat-square&logo=cloudflare&logoColor=white)
+![Vercel AI SDK](https://img.shields.io/badge/Vercel_AI_SDK-4.x-000000?style=flat-square&logo=vercel&logoColor=white)
+![OpenRouter](https://img.shields.io/badge/OpenRouter-Gemini_3.1_Flash_Lite-10A37F?style=flat-square)
+![Kapso](https://img.shields.io/badge/Kapso-WhatsApp_API-25D366?style=flat-square&logo=whatsapp&logoColor=white)
+![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)
 
-1. `npm install`
-2. Copiar `.dev.vars.example` a `.dev.vars` y completar con las keys reales.
-3. `npm run dev` para correr localmente en http://localhost:8787
+---
 
-## Deploy
+## ✨ Qué hace
 
-1. `wrangler login`
-2. `wrangler secret put OPENROUTER_API_KEY`
-3. `wrangler secret put KAPSO_API_KEY`
-4. `wrangler secret put KAPSO_PHONE_NUMBER_ID`
-5. `npm run deploy`
-6. Configurar el webhook en Kapso apuntando a la URL que devolvió el deploy + `/webhook`.
+- Recibe mensajes de WhatsApp vía webhook de Kapso.
+- Llama a un modelo de LLM (Gemini 3.1 Flash Lite por defecto, vía OpenRouter) con un system prompt que contiene el catálogo de libros.
+- Responde por WhatsApp con una recomendación contextual al usuario, respetando nivel, tema e intención.
+- Desplegado en Cloudflare Workers (edge, cero cold start perceptible).
+- Stateless: cada mensaje se responde de forma independiente — sin memoria entre mensajes. Simple, barato, fácil de razonar.
+
+## 🏗️ Arquitectura
+
+```
+📱 Usuario WhatsApp
+       ↓
+🔗 Kapso (proxy de Meta Cloud API + gestión de webhooks)
+       ↓ POST /webhook
+☁️  Cloudflare Worker (este repo)
+       ├── Parseo del payload con Zod
+       ├── ctx.waitUntil → respuesta async
+       │   ├── Vercel AI SDK + OpenRouter → Gemini 3.1 Flash Lite
+       │   └── Kapso sendText → envía la respuesta
+       └── ACK 200 al webhook (instantáneo)
+       ↓
+🔗 Kapso → 📱 WhatsApp → Usuario
+```
+
+## 🧰 Stack
+
+| Pieza | Tecnología |
+|---|---|
+| Runtime | Cloudflare Workers (edge) |
+| Lenguaje | TypeScript (strict) |
+| LLM provider | [OpenRouter](https://openrouter.ai) |
+| Modelo default | `google/gemini-3.1-flash-lite-preview` (1M contexto, ~$0.25/$1.50 por 1M in/out tokens) |
+| AI SDK | [`ai`](https://sdk.vercel.ai) de Vercel + [`@openrouter/ai-sdk-provider`](https://www.npmjs.com/package/@openrouter/ai-sdk-provider) |
+| Gateway WhatsApp | [Kapso](https://kapso.ai) (proxy oficial sobre Meta Cloud API) |
+| Validación | [zod](https://zod.dev) |
+| Deploy | [Wrangler](https://developers.cloudflare.com/workers/wrangler/) |
+
+## 📁 Estructura
+
+```
+kapso-agente-yt/
+├── src/
+│   ├── index.ts      # Worker entry, handler del webhook, Zod schema
+│   ├── agent.ts      # generateReply() con Vercel AI SDK + OpenRouter
+│   ├── kapso.ts      # Cliente mínimo de Kapso (fetch wrapper)
+│   └── books.ts      # 📖 Catálogo — personalizalo a gusto
+├── docs/plans/       # Design doc + plan de implementación (contexto completo)
+├── wrangler.toml     # Config del Worker
+├── .dev.vars.example # Template de secrets para local
+└── package.json
+```
+
+## 🚀 Quick start
+
+### Prerequisitos
+
+1. Cuenta de [Cloudflare](https://cloudflare.com) con Workers habilitado (free tier alcanza).
+2. Cuenta de [Kapso](https://kapso.ai) con un número de WhatsApp activo.
+3. Cuenta de [OpenRouter](https://openrouter.ai) con algunos créditos (Gemini Flash Lite es baratísimo).
+4. Node.js 20+ y `git`.
+
+### Setup local
+
+```bash
+# 1. Clonar este repo
+git clone https://github.com/<tu-user>/kapso-agente-yt.git
+cd kapso-agente-yt
+
+# 2. Instalar dependencias
+npm install
+
+# 3. Instalar wrangler globalmente si no lo tenés
+npm install -g wrangler
+
+# 4. Copiar el template de variables de entorno
+cp .dev.vars.example .dev.vars
+
+# 5. Editar .dev.vars con tus keys reales
+#    OPENROUTER_API_KEY=sk-or-v1-...
+#    KAPSO_API_KEY=...
+#    KAPSO_PHONE_NUMBER_ID=...    (el ID numérico del número en Kapso, NO la API key)
+
+# 6. Levantar el servidor local
+npm run dev
+# → Worker corriendo en http://localhost:8787
+```
+
+### Probarlo en local con `curl`
+
+```bash
+# Health check
+curl http://localhost:8787/
+
+# Simular un mensaje entrante de Kapso
+curl -X POST http://localhost:8787/webhook \
+  -H "Content-Type: application/json" \
+  -d '{
+    "message": {
+      "from": "51999999999",
+      "type": "text",
+      "text": { "body": "Hola, quiero aprender Rust desde cero" }
+    }
+  }'
+```
+
+> ℹ️ El smoke test local va a fallar en la última etapa (envío final a WhatsApp) porque WhatsApp Business API bloquea el envío de texto libre a usuarios fuera de la ventana de 24 horas. Eso es esperado — solo funciona end-to-end cuando un humano real te escribe primero.
+
+## ☁️ Deploy a Cloudflare Workers
+
+```bash
+# 1. Login (abre el browser)
+wrangler login
+
+# 2. Subir los 3 secrets (uno por uno — te va a pedir cada valor)
+wrangler secret put OPENROUTER_API_KEY
+wrangler secret put KAPSO_API_KEY
+wrangler secret put KAPSO_PHONE_NUMBER_ID
+
+# 3. Deploy
+npm run deploy
+# → Te devuelve una URL tipo https://kapso-agente-yt.<tu-user>.workers.dev
+```
+
+## 🔗 Conectar el webhook en Kapso
+
+En el dashboard de Kapso → Webhooks → **Create new webhook**:
+
+| Campo | Valor |
+|---|---|
+| URL | `https://<tu-worker-url>/webhook` |
+| Event | `whatsapp.message.received` |
+| Active | ✅ Sí |
+
+Mandá un mensaje desde tu celular al número de Kapso y deberías recibir la respuesta del bot en 3–5 segundos.
+
+## 🎨 Cómo personalizarlo
+
+### 📖 Cambiar el catálogo
+
+Editá `src/books.ts`. No tiene que ser de libros — puede ser cualquier producto. Solo respetá la estructura del tipo `Book` (o cambialo si querés otros campos):
+
+```ts
+export const BOOKS: Book[] = [
+  { id: "01", title: "Mi producto", author: "Alguien", topic: "...", level: "beginner", priceUSD: 29, summary: "..." },
+  // ...
+];
+```
+
+El catálogo entero se inyecta en el system prompt, así que el LLM puede razonar sobre él. Por un tema de tokens, no pases más de ~200 ítems o vas a pagar demasiado por request.
+
+### 🗣️ Cambiar la personalidad del agente
+
+Editá el `SYSTEM_PROMPT` en `src/agent.ts`. Ahí definís el tono, el rol, las reglas. Ejemplos de cosas que podés cambiar:
+
+- De "librero de tecnología" a "sommelier de vinos", "asesor de viajes", "coach de fitness", etc.
+- Idioma, tono, formalidad.
+- Reglas del negocio (horarios, políticas, disclaimers).
+
+### 🧠 Cambiar el modelo
+
+En `src/agent.ts`, cambiá el string del modelo:
+
+```ts
+model: openrouter("google/gemini-3.1-flash-lite-preview"),
+```
+
+Por cualquiera de los [modelos disponibles en OpenRouter](https://openrouter.ai/models). Algunas opciones populares:
+
+| Modelo | Fuerte | Precio |
+|---|---|---|
+| `google/gemini-3.1-flash-lite-preview` | Barato, contexto 1M, rápido | $0.25 / $1.50 |
+| `anthropic/claude-haiku-4-5` | Mejor razonamiento, rápido | ~$1 / $5 |
+| `openai/gpt-4o-mini` | Alternativa similar a Gemini Flash | ~$0.15 / $0.60 |
+| `anthropic/claude-sonnet-4-5` | Calidad alta, más caro | ~$3 / $15 |
+
+### 🏷️ Cambiar el nombre del Worker
+
+Editá `wrangler.toml` y reemplazá `name = "kapso-agente-yt"` por lo que quieras. Eso determina la subdomain de la URL pública (`<name>.<tu-user>.workers.dev`).
+
+## 🧪 Cómo saber si anda todo
+
+1. `curl https://<tu-worker-url>/` → debe devolver `kapso-agente-yt up`.
+2. `wrangler tail` en una terminal → muestra los logs en vivo de producción.
+3. Mandá un mensaje real desde WhatsApp → deberías ver el POST entrante en los logs y la respuesta llegándote al chat.
+
+## ⚠️ Gotchas importantes
+
+- **Ventana de 24 horas de WhatsApp**: Meta NO permite enviar mensajes de texto libre a usuarios fuera de una ventana de 24h desde su último mensaje. Si necesitás iniciar conversaciones desde el bot, tenés que usar *templates pre-aprobados* (endpoint diferente: `/message_templates/{id}/send`).
+- **Siempre devolver 200 al webhook**: si devolvés no-2xx, Kapso reintenta y el usuario recibe la respuesta duplicada. El `try/catch` en `src/index.ts` garantiza que siempre ACK 200.
+- **`ctx.waitUntil` es obligatorio**: sin eso, el Worker espera la respuesta del LLM antes de responder al webhook, y puede hacer timeout.
+- **Secrets vía `wrangler secret put`, NO `wrangler.toml`**: las keys viven encriptadas en Cloudflare, jamás en el repo.
+- **`.dev.vars` está en `.gitignore`**: no lo commitees, ni siquiera por error.
+
+## 📚 Recursos
+
+- [Design doc](./docs/plans/2026-04-10-kapso-agente-libros-design.md) — decisiones arquitectónicas.
+- [Implementation plan](./docs/plans/2026-04-10-kapso-agente-libros.md) — plan paso a paso que se usó para construirlo.
+- [Kapso docs](https://docs.kapso.ai)
+- [Vercel AI SDK](https://sdk.vercel.ai/docs)
+- [OpenRouter models](https://openrouter.ai/models)
+- [Cloudflare Workers docs](https://developers.cloudflare.com/workers/)
+
+## 📄 Licencia
+
+[MIT](./LICENSE) — usalo como quieras, forkealo, modificalo, subilo a producción, véndelo. Atribución no requerida pero siempre bienvenida.
