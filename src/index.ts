@@ -8,21 +8,20 @@ export interface Env {
   KAPSO_PHONE_NUMBER_ID: string;
 }
 
-// Kapso normalizes Meta Cloud API payloads. We only care about text messages.
-// Shape reference:
-//   { entry: [{ changes: [{ value: { messages: [{ from, type, text: { body } }] } }] }] }
+// Kapso flattens Meta Cloud API payloads into its own normalized shape.
+// Shape reference (confirmed from real webhook):
+//   {
+//     message: { from, type, text: { body }, ... },
+//     conversation: { ... },
+//     is_new_conversation: bool,
+//     phone_number_id: string
+//   }
 const WebhookSchema = z.object({
-  entry: z.array(z.object({
-    changes: z.array(z.object({
-      value: z.object({
-        messages: z.array(z.object({
-          from: z.string(),
-          type: z.string(),
-          text: z.object({ body: z.string() }).optional(),
-        })).optional(),
-      }),
-    })),
-  })),
+  message: z.object({
+    from: z.string(),
+    type: z.string(),
+    text: z.object({ body: z.string() }).optional(),
+  }),
 });
 
 export default {
@@ -47,17 +46,13 @@ export default {
         return new Response("OK", { status: 200 });
       }
 
-      const message = parsed.data.entry
-        .flatMap(e => e.changes)
-        .flatMap(c => c.value.messages ?? [])
-        .find(m => m.type === "text" && m.text?.body);
-
-      if (!message || !message.text) {
+      const msg = parsed.data.message;
+      if (msg.type !== "text" || !msg.text?.body) {
         return new Response("OK", { status: 200 });
       }
 
       // Fire-and-forget the reply so we ACK to Kapso fast.
-      ctx.waitUntil(handleMessage(env, message.from, message.text.body));
+      ctx.waitUntil(handleMessage(env, msg.from, msg.text.body));
       return new Response("OK", { status: 200 });
     } catch (err) {
       console.error("webhook error", err);
