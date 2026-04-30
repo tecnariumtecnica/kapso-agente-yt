@@ -161,7 +161,7 @@ ${c.bold}Subir los 3 secrets${c.reset} ${c.dim}(uno por uno; el valor no se ve m
   ${c.cyan}npx wrangler secret put KAPSO_PHONE_NUMBER_ID${c.reset}
 
 ${c.yellow}⚠ La primera vez te va a preguntar si crear el Worker. Respondes ${c.bold}y${c.reset}${c.yellow}.${c.reset}
-${c.yellow}⚠ NUNCA pegues secrets en chats con AI ni los commitees. Quedan en logs e historiales.${c.reset}
+${c.dim}💡 Tip: prefiere subirlos directo con \`wrangler secret put\` y evita pegarlos en chats con AI o commits — quedan en logs e historiales.${c.reset}
 
 ${c.bold}Probar local${c.reset}:
 

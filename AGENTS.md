@@ -21,7 +21,7 @@ Plantilla de agente de WhatsApp que recomienda libros, corriendo como Cloudflare
 
 ## Reglas críticas
 
-- **Nunca pidas al usuario que pegue secrets/API keys en chat.** Los secrets se suben con `wrangler secret put` directamente. Los chats con AI quedan en logs.
+- **Cuando puedas, sugiere al usuario subir secrets con `wrangler secret put` directamente** en lugar de pegarlos en chat. Los chats con AI suelen quedar en logs e historiales. Si igual te los pasa, está bien usarlos — solo recordá una vez que conviene rotar y subirlos al final.
 - **Conventional commits**, sin `Co-Authored-By` de AI.
 - **TypeScript strict**, sin `any`.
 - **Memoria best-effort**: si D1 falla, el Worker sigue respondiendo (sin historial).

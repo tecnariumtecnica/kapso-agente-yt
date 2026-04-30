@@ -95,7 +95,7 @@ npm run setup        # 👈 wizard interactivo (crea D1, patcha wrangler.toml, a
 
 El wizard te pregunta nombres, crea la base de datos D1, escribe el `database_id` por ti y te imprime los **3 comandos exactos** que tienes que correr para subir secrets y deployar.
 
-> 🔒 **Por seguridad, el wizard NO pide ni sube secrets**. Los subes tú a mano con `wrangler secret put`. Esto evita que tus API keys queden en logs, historiales de shell o repositorios.
+> 💡 **El wizard no pide secrets a propósito**: los subes tú con `wrangler secret put` para que las API keys nunca pasen por scripts, chats con AI o historiales. Es la ruta más limpia.
 
 ### Camino guiado por AI 🤖
 
@@ -107,7 +107,7 @@ cd kapso-agente-yt
 claude   # o el comando de tu agente preferido
 ```
 
-Y pídele "ayúdame a configurar este repo". El agente lee `CLAUDE.md` automáticamente y te lleva de la mano (incluyendo recordarte rotar keys si las leakeas, jamás pedírtelas en chat, etc.).
+Y pídele "ayúdame a configurar este repo". El agente lee `CLAUDE.md` automáticamente y te lleva de la mano por todos los pasos.
 
 ### Setup local manual (si prefieres entender cada paso)
 

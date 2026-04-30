@@ -45,17 +45,17 @@ El wizard (`scripts/setup.mjs`) hace todo el trabajo mecánico:
 
 **Tu rol como agente:** explicar QUÉ hace cada paso del wizard mientras corre, no solo ejecutarlo. El usuario debe entender, no solo seguir órdenes.
 
-### Paso 3 — Subir secrets (CRÍTICO — leer con atención)
+### Paso 3 — Subir secrets (recomendación fuerte)
 
-🚨 **REGLA NO NEGOCIABLE**: NUNCA le pidas al usuario que te pegue las API keys ni los secrets en el chat. NUNCA. Aunque sea cómodo. Aunque sea "solo una demo". Aunque el usuario insista.
+💡 **Mejor práctica**: cuando sea posible, sugiere al usuario que suba las API keys él mismo con `wrangler secret put`, en su propia terminal — no que las pegue en el chat con Claude Code.
 
-**Razones técnicas concretas:**
+**Por qué importa:**
 
-- Los chats con agentes AI quedan en logs, historiales y posiblemente en datos de entrenamiento
-- Una key leaked es **dinero real** que pueden gastar (OpenRouter cobra por uso)
-- Una Kapso key leaked permite mandar WhatsApp **desde el número del usuario** (suplantación, spam, ban de Meta)
+- Los chats con agentes AI suelen quedar en logs y historiales; una key que pasa por ahí puede sobrevivir más tiempo del que el usuario imagina
+- Una key de OpenRouter expuesta es dinero real (consume créditos del usuario)
+- Una key de Kapso expuesta permite enviar WhatsApp desde el número del usuario (spam, suplantación, riesgo de ban de Meta)
 
-**Lo correcto:** dile al usuario que corra ÉL MISMO estos 3 comandos, en su terminal, fuera de Claude Code:
+**El camino limpio:** indícale al usuario que corra estos 3 comandos en su terminal:
 
 ```bash
 npx wrangler secret put OPENROUTER_API_KEY
@@ -63,9 +63,9 @@ npx wrangler secret put KAPSO_API_KEY
 npx wrangler secret put KAPSO_PHONE_NUMBER_ID
 ```
 
-`wrangler secret put` pide el valor por stdin con prompt oculto (no se ve mientras se pega). Eso garantiza que el secret va directo a Cloudflare cifrado, sin pasar por chat ni por shell history.
+`wrangler secret put` lee el valor desde stdin con prompt oculto (no se ve mientras se pega), enviándolo cifrado directo a Cloudflare. Es la ruta más simple y limpia.
 
-**Si el usuario insiste en pasarte las keys**, recházalo y explícale el riesgo. Es el momento de ser firme, no complaciente. Esto es seguridad, no preferencia.
+**Si el usuario te pasa las keys de todos modos** (porque tiene prisa, porque es una demo, porque insiste): puedes proceder y ayudarlo, pero menciónale una vez —sin sermonear— que después conviene rotar esas keys y subir las nuevas con `wrangler secret put`. Tu rol es facilitar, recordando los tradeoffs una vez, no bloquear.
 
 ### Paso 4 — Deploy y conectar webhook
 
@@ -125,7 +125,6 @@ wrangler.toml     # Config del Worker (binding D1 incluido)
 
 - ❌ Sugerir Postgres como BD para este caso. D1 es la elección correcta — binding nativo, free tier amplio, latencia mínima desde el Worker.
 - ❌ Sugerir una tabla por usuario. Es anti-patrón. Una sola tabla `messages` con columna `phone` + índice.
-- ❌ Pedir al usuario que pegue secrets en chat (ver Paso 3).
 - ❌ Hacer commits con `Co-Authored-By` de AI.
 - ❌ Hardcodear el `HISTORY_WINDOW`. Está en `src/index.ts` como constante para que sea fácil cambiar.
 - ❌ Romper la regla de ACK 200 instantáneo del webhook. Toda la lógica pesada va en `ctx.waitUntil`.
