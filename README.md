@@ -17,7 +17,7 @@
 - Llama a un modelo LLM (Gemini 3.1 Flash Lite por defecto, vía OpenRouter) con un system prompt que contiene el catálogo de libros.
 - Responde por WhatsApp con una recomendación contextual, respetando el nivel, el tema y la intención del usuario.
 - Desplegado en Cloudflare Workers (edge, sin cold start perceptible).
-- Stateless: cada mensaje se responde de forma independiente, sin memoria entre mensajes. Simple, barato y fácil de razonar.
+- **Memoria conversacional persistente** en Cloudflare D1 (SQLite serverless): el agente recuerda los últimos mensajes con cada usuario y los usa como contexto.
 
 ## 🏗️ Arquitectura
 
@@ -29,8 +29,10 @@
 ☁️  Cloudflare Worker (este repo)
        ├── Parseo del payload con Zod
        ├── ctx.waitUntil → respuesta async
+       │   ├── D1: lee últimos N mensajes (contexto)
        │   ├── Vercel AI SDK + OpenRouter → Gemini 3.1 Flash Lite
-       │   └── Kapso sendText → envía la respuesta
+       │   ├── Kapso sendText → envía la respuesta
+       │   └── D1: guarda user + assistant + upsert user
        └── ACK 200 al webhook (instantáneo)
        ↓
 🔗 Kapso → 📱 WhatsApp → Usuario
@@ -47,6 +49,7 @@
 | AI SDK | [`ai`](https://sdk.vercel.ai) de Vercel + [`@openrouter/ai-sdk-provider`](https://www.npmjs.com/package/@openrouter/ai-sdk-provider) |
 | Gateway WhatsApp | [Kapso](https://kapso.ai) (proxy oficial sobre Meta Cloud API) |
 | Validación | [zod](https://zod.dev) |
+| Memoria | [Cloudflare D1](https://developers.cloudflare.com/d1/) (SQLite serverless, binding nativo) |
 | Deploy | [Wrangler](https://developers.cloudflare.com/workers/wrangler/) |
 
 ## 📁 Estructura
@@ -57,9 +60,11 @@ kapso-agente-yt/
 │   ├── index.ts      # Worker entry, handler del webhook, Zod schema
 │   ├── agent.ts      # generateReply() con Vercel AI SDK + OpenRouter
 │   ├── kapso.ts      # Cliente mínimo de Kapso (fetch wrapper)
+│   ├── memory.ts     # 🧠 Memoria conversacional (D1)
 │   └── books.ts      # 📖 Catálogo — personalízalo a gusto
+├── migrations/       # Migraciones SQL de D1 (aplicadas con wrangler)
 ├── docs/plans/       # Design doc + plan de implementación (contexto completo)
-├── wrangler.toml     # Config del Worker
+├── wrangler.toml     # Config del Worker (binding D1 incluido)
 ├── .dev.vars.example # Template de secrets para local
 └── package.json
 ```
@@ -94,7 +99,14 @@ cp .dev.vars.example .dev.vars
 #    KAPSO_API_KEY=...
 #    KAPSO_PHONE_NUMBER_ID=...    (el ID numérico del número en Kapso, NO la API key)
 
-# 6. Levantar el servidor local
+# 6. Crear la base de datos D1 (te pide login si es la primera vez)
+npx wrangler d1 create kapso-agent-memory
+# → Copia el database_id que devuelve y pégalo en wrangler.toml (campo database_id).
+
+# 7. Aplicar la migración inicial a la BD local de D1
+npx wrangler d1 migrations apply kapso-agent-memory --local
+
+# 8. Levantar el servidor local
 npm run dev
 # → Worker corriendo en http://localhost:8787
 ```
@@ -130,10 +142,82 @@ wrangler secret put OPENROUTER_API_KEY
 wrangler secret put KAPSO_API_KEY
 wrangler secret put KAPSO_PHONE_NUMBER_ID
 
-# 3. Deploy
+# 3. Aplicar la migración a la BD remota de D1 (la primera vez)
+npx wrangler d1 migrations apply kapso-agent-memory --remote
+
+# 4. Deploy
 npm run deploy
 # → Te devuelve una URL tipo https://kapso-agente-yt.<tu-usuario>.workers.dev
 ```
+
+## 🧠 Memoria conversacional (Cloudflare D1)
+
+El agente recuerda los últimos **20 mensajes** con cada usuario y los pasa al LLM como contexto. Eso le permite seguir el hilo: si el usuario dice "el primero que me dijiste" o "ese mismo", el modelo entiende a qué se refiere.
+
+### Cómo funciona
+
+- Una sola tabla `messages` con columna `phone` separa usuarios. Nada de "una tabla por usuario" — eso es un anti-patrón.
+- Una tabla `users` lleva `first_seen`, `last_seen` y `total_messages` (UPSERT por mensaje).
+- El historial se lee con un índice sobre `(phone, created_at DESC)` → queries instantáneas aunque crezca a millones de filas.
+- La memoria es **best-effort**: si D1 falla, el agente igual responde (sin historial). El log queda en `console.error`.
+- Ventana configurable en `src/index.ts` (`HISTORY_WINDOW = 20`).
+
+### Schema
+
+```sql
+CREATE TABLE messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  phone TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+  content TEXT NOT NULL,
+  created_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE INDEX idx_messages_phone_time ON messages(phone, created_at DESC);
+
+CREATE TABLE users (
+  phone TEXT PRIMARY KEY,
+  name TEXT,
+  first_seen INTEGER NOT NULL DEFAULT (unixepoch()),
+  last_seen INTEGER NOT NULL DEFAULT (unixepoch()),
+  total_messages INTEGER NOT NULL DEFAULT 0
+);
+```
+
+### Comandos útiles
+
+```bash
+# Ver los últimos 20 mensajes en producción
+npx wrangler d1 execute kapso-agent-memory --remote \
+  --command="SELECT phone, role, substr(content,1,80) AS preview, datetime(created_at,'unixepoch') AS at \
+             FROM messages ORDER BY created_at DESC LIMIT 20"
+
+# Ver mensajes de un usuario específico
+npx wrangler d1 execute kapso-agent-memory --remote \
+  --command="SELECT role, content FROM messages WHERE phone='51999999999' ORDER BY created_at"
+
+# Stats por usuario
+npx wrangler d1 execute kapso-agent-memory --remote \
+  --command="SELECT phone, total_messages, datetime(last_seen,'unixepoch') AS last_seen FROM users ORDER BY last_seen DESC"
+
+# Exportar TODA la BD (schema + data) a un archivo .sql portable
+npx wrangler d1 export kapso-agent-memory --remote --output=backup.sql
+
+# Time travel: restaurar la BD a un punto en el tiempo (hasta 30 días atrás)
+npx wrangler d1 time-travel restore kapso-agent-memory --timestamp=2026-04-29T10:00:00Z
+
+# Limpiar mensajes de un usuario (útil para testing)
+npx wrangler d1 execute kapso-agent-memory --remote \
+  --command="DELETE FROM messages WHERE phone='51999999999'"
+```
+
+### ¿Y los costos?
+
+D1 free tier (al momento de escribir esto):
+- **5 GB** de storage
+- **5 millones de reads/día**
+- **100,000 writes/día**
+
+Para un agente de WhatsApp con conversaciones normales, te alcanza para años. Cuando crezcas, el plan pago empieza en \$5/mes.
 
 ## 🔗 Conectar el webhook en Kapso
 
