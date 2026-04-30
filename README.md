@@ -63,9 +63,13 @@ kapso-agente-yt/
 │   ├── memory.ts     # 🧠 Memoria conversacional (D1)
 │   └── books.ts      # 📖 Catálogo — personalízalo a gusto
 ├── migrations/       # Migraciones SQL de D1 (aplicadas con wrangler)
+├── scripts/
+│   └── setup.mjs     # ⚡ Wizard interactivo (npm run setup)
 ├── docs/plans/       # Design doc + plan de implementación (contexto completo)
 ├── wrangler.toml     # Config del Worker (binding D1 incluido)
 ├── .dev.vars.example # Template de secrets para local
+├── CLAUDE.md         # 🤖 Guía para Claude Code
+├── AGENTS.md         # 🤖 Guía genérica para otros agentes AI
 └── package.json
 ```
 
@@ -78,7 +82,34 @@ kapso-agente-yt/
 3. Cuenta de [OpenRouter](https://openrouter.ai) con algunos créditos (Gemini Flash Lite es muy barato).
 4. Node.js 20+ y `git`.
 
-### Setup local
+### Camino rápido — Wizard automatizado ⚡
+
+Si quieres que el repo se configure casi solo:
+
+```bash
+git clone https://github.com/<tu-usuario>/kapso-agente-yt.git
+cd kapso-agente-yt
+npm install
+npm run setup        # 👈 wizard interactivo (crea D1, patcha wrangler.toml, aplica migraciones)
+```
+
+El wizard te pregunta nombres, crea la base de datos D1, escribe el `database_id` por ti y te imprime los **3 comandos exactos** que tienes que correr para subir secrets y deployar.
+
+> 🔒 **Por seguridad, el wizard NO pide ni sube secrets**. Los subes tú a mano con `wrangler secret put`. Esto evita que tus API keys queden en logs, historiales de shell o repositorios.
+
+### Camino guiado por AI 🤖
+
+¿Usas [Claude Code](https://claude.ai/code), Cursor, Cline u otro agente? El repo incluye `CLAUDE.md` y `AGENTS.md` con instrucciones específicas para que el agente te guíe paso a paso por el setup. Solo:
+
+```bash
+git clone https://github.com/<tu-usuario>/kapso-agente-yt.git
+cd kapso-agente-yt
+claude   # o el comando de tu agente preferido
+```
+
+Y pídele "ayúdame a configurar este repo". El agente lee `CLAUDE.md` automáticamente y te lleva de la mano (incluyendo recordarte rotar keys si las leakeas, jamás pedírtelas en chat, etc.).
+
+### Setup local manual (si prefieres entender cada paso)
 
 ```bash
 # 1. Clonar este repo
