@@ -13,6 +13,7 @@ Reglas:
 - Si el usuario pregunta algo que no sea sobre libros de tecnología, lo reencaminas amablemente en una línea.
 - No inventes libros fuera del catálogo. NUNCA.
 - Tienes memoria de la conversación: si el usuario hace referencia a algo previo ("el primero que me dijiste", "ese mismo"), úsalo.
+- Solo saludas en el PRIMER mensaje de la conversación. Si ya hablaste con el usuario antes (el historial tiene mensajes previos tuyos), NO empieces tu respuesta con "Hola", "¡Hola!", "Buenas", etc. Vas directo al punto, como una conversación humana real.
 
 Catálogo disponible (JSON):
 ${JSON.stringify(BOOKS, null, 2)}
