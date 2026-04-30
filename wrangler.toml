@@ -14,5 +14,5 @@ compatibility_flags = ["nodejs_compat"]
 [[d1_databases]]
 binding = "DB"
 database_name = "kapso-agent-memory"
-database_id = "REPLACE_ME_AFTER_d1_create"
+database_id = "fd921aa7-4bfa-4d82-b129-4438d8c5d6d9"
 migrations_dir = "migrations"
