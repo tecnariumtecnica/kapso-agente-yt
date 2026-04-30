@@ -7,3 +7,12 @@ compatibility_flags = ["nodejs_compat"]
 #   OPENROUTER_API_KEY
 #   KAPSO_API_KEY
 #   KAPSO_PHONE_NUMBER_ID
+
+# D1 database for conversational memory.
+# Create with: npx wrangler d1 create kapso-agent-memory
+# Then paste the returned database_id below.
+[[d1_databases]]
+binding = "DB"
+database_name = "kapso-agent-memory"
+database_id = "REPLACE_ME_AFTER_d1_create"
+migrations_dir = "migrations"
